@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Hextech.Config;
 using Microsoft.Extensions.Logging;
 
 namespace Hextech.Xmpp;
@@ -11,13 +12,26 @@ public class XmppServer
     private ILogger Logger { get; }
     public bool IsRunning { get; private set; }
 
-    private List<XmppClient> Clients { get; } = [];
+    
+    private List<XmppClient> Clients { get; } = [
+
+    
+    ];
     
     public XmppServer()
     {
         Logger = LoggingProvider.NewLogger<XmppServer>();
         
-        _listener = new TcpListener(IPAddress.Parse("127.0.0.1"), 5222);
+        Logger.LogInformation($"Starting XMPP server as '{ConfigurationManager.HostName}' on Port '{ConfigurationManager.ServerSettings.Port}'");
+        
+        Logger.LogInformation($"Valid SASL Methods:");
+        foreach (var method in ConfigurationManager.SaslMethods)
+        {
+            Logger.LogInformation($"  {method}");
+        }
+
+        
+        _listener = new TcpListener(IPAddress.Parse("127.0.0.1"), ConfigurationManager.ServerSettings.Port);
     }
 
     public void Listen()
@@ -40,8 +54,9 @@ public class XmppServer
             var remoteEndPoint = client.Client.RemoteEndPoint as IPEndPoint;
             Logger.LogInformation($"Accepting client: {remoteEndPoint?.Address}");
             
-            var xmppClient = new XmppClient(client);
+            var xmppClient = new XmppClient(client, this);
             Clients.Add(xmppClient);
+            
             xmppClient.OnDisconnectEvent += (sender, args) =>
             {
                 Clients.Remove(xmppClient);
@@ -61,4 +76,10 @@ public class XmppServer
             }
         }
     }
+
+    public string[] GetClientJids()
+    {
+        return [.. Clients.Select(x => x.Jid?.FullJID).Where(x => x != null)!];
+    }
+    
 }

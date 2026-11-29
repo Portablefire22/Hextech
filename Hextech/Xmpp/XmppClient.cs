@@ -7,8 +7,11 @@ using System.Xml;
 using Hextech.Authentication;
 using Hextech.Authentication.Methods;
 using Hextech.Xmpp.Elements;
+using Hextech.Xmpp.Elements.Binds;
 using Hextech.Xmpp.Elements.Features;
 using Hextech.Xmpp.Elements.Interfaces;
+using Hextech.Xmpp.Elements.Iq;
+using Hextech.Xmpp.Elements.Iq.Error;
 using Microsoft.Extensions.Logging;
 using ConfigManager = Hextech.Config.ConfigurationManager;
 
@@ -31,10 +34,12 @@ public class XmppClient
     public AuthenticationState AuthState { get; private set; } = AuthenticationState.PreAuthentication;
     private XmppAuthenticator Authenticator { get; set; }
     
-    private Jid Jid { get; set; }
+    public Jid? Jid { get;  set; }
     
     private XmlReader XmlReader { get; set; }
     private StreamWriter StreamWriter { get; set; }
+    
+    private XmppServer Server { get; }
     
     public Guid Guid { get; } = Guid.NewGuid();
     
@@ -44,9 +49,11 @@ public class XmppClient
     
     public EventHandler? OnDisconnectEvent;
     
-    public XmppClient(TcpClient client)
+    public XmppClient(TcpClient client, XmppServer server)
     {
         Logger = LoggingProvider.NewLogger($"Client [{client.Client.RemoteEndPoint}]");
+
+        Server = server;
         
         _client = client;
         _stream = client.GetStream();
@@ -75,6 +82,22 @@ public class XmppClient
                     Disconnect();
                 }
                 break;
+            case "iq":
+                var type = reader.GetAttribute("type");
+                switch (type)
+                {
+                    case "set":
+                        OnIqSet(reader);
+                        break;
+                    case "get":
+                        OnIqGet(reader);
+                        break;
+                    default:
+                        Logger.LogError($"Invalid IQ Type '{type}'");
+                        Disconnect();
+                        break;
+                }
+                break;
             case "auth":
                 OnAuthElement(reader);
                 break;
@@ -85,7 +108,120 @@ public class XmppClient
                 if (AuthState != AuthenticationState.Authenticating) return;
                 OnAuthElement(reader); 
                 break;
+            default:
+                Logger.LogError($"Invalid XML Node '{reader.Name}'");
+                Disconnect();
+                break;
         }
+    }
+
+    private void OnIqSet(XmlReader reader)
+    {
+        var id = reader.GetAttribute("id");
+        if (id == null) return;
+        reader.Read();
+        switch (reader.Name)
+        {
+            case "bind":
+                OnBind(reader, id);
+                break;
+            case "session":
+                OnSession(reader, id);
+                break;
+            default:
+                Logger.LogError($"Invalid IQ Set Node '{reader.Name}'");
+                Enqueue(new IqElement(IqType.IqError, new NotImplementedError(), id));
+                break;
+        }
+    }
+
+    private void OnSession(XmlReader reader, string id)
+    {
+        Enqueue( new IqElement(IqType.IqResult, null, id));
+    }
+
+    private void OnBind(XmlReader reader, string id)
+    {
+        var ns = reader.NamespaceURI;
+        switch (ns)
+        {
+            case "urn:ietf:params:xml:ns:xmpp-bind":
+                OnXmppBind(reader, id);
+                break;
+            default:
+                Logger.LogCritical($"Unknown IQ Bind Namespace '{ns}'");
+                Disconnect();
+                break;
+        }
+    }
+
+    private void OnXmppBind(XmlReader reader, string id)
+    {
+        var guid = Guid.NewGuid();
+        var resp = new IqElement(IqType.IqResult, 
+            new XmppBind(new JidBind(Jid, guid)),
+            id);
+        Enqueue(resp);
+    }
+    
+    private void OnIqGet(XmlReader reader)
+    {
+        var id = reader.GetAttribute("id");
+        if (id == null) return;
+        var target = reader.GetAttribute("to");
+        reader.Read();
+        switch (reader.Name)
+        {
+            case "query":
+                OnQueryElement(reader, id, target);
+                break;
+            default:
+                Logger.LogError($"Invalid IQ Get Node '{reader.Name}'");
+                Enqueue(new IqElement(IqType.IqError, new NotImplementedError(), id, target));
+                break;
+        }
+    }
+
+    private void OnQueryElement(XmlReader reader, string id, string? target)
+    {
+        var ns = reader.NamespaceURI;
+        try
+        {
+            switch (ns)
+            {
+                /*case "http://jabber.org/protocol/disco#items":
+                    break;
+                case "http://jabber.org/protocol/disco#info":
+                    break;*/
+                case "jabber:iq:roster":
+                    OnQueryRoster(reader, id, target);
+                    break;
+                default:
+                    Logger.LogError($"Invalid Query Namesace {ns}");
+                    Enqueue(new IqElement(IqType.IqError, new NotImplementedError(), id, target));
+                    break;
+            }
+        }
+        catch (NotImplementedException)
+        {
+            Enqueue(new IqElement(IqType.IqError, new NotImplementedError(), id, target));
+        }
+    }
+
+    private void OnQueryRoster(XmlReader reader, string id, string? target = null)
+    {
+        if (target == null)
+        {
+            IWritableElement[] jids = [.. Server.GetClientJids().Select(x => new RosterQueryItem(x))];
+            
+            Enqueue(new IqElement(IqType.IqResult, new QueryElement("jabber:iq:roster", jids), id));
+        }
+        
+    }
+    
+    private void OnIqResult()
+    {
+        
     }
 
     private void OnStartTls()
@@ -115,6 +251,7 @@ public class XmppClient
                 HasHandshaked = true;
                 Logger.LogInformation($"Successfully Authenticated as {Jid.FullJID}");
                 Enqueue(response);
+                XmlReader = XmlReader.Create(_stream);
                 break;
             }
             case AuthenticationState.Failed:
@@ -149,13 +286,19 @@ public class XmppClient
         return true;
     }
 
+    /// <summary>
+    /// Initiates Stream with client, called whenever a client opens a stream
+    /// </summary>
+    /// <returns></returns>
     private bool DoHandshake()
     {
+        // Start stream
         var streamEle = new StreamElement(from: "hextech.net", clientId: Guid.ToString());
         Enqueue(streamEle);
 
         if (!IsEncrypted)
         {
+            // Start negotiation of Stream encryption
             var tls = new StartTlsElement();
             Enqueue(tls);
             return true;
@@ -163,12 +306,17 @@ public class XmppClient
 
         if (!HasHandshaked)
         {
+            // Inform the client of which Authentication methods we offer
             var sendSasl = new XmppFeatures(ConfigManager.SaslFeature);
             Enqueue(sendSasl);
         }
         else
         {
-            var empty = new XmppFeatures(new XmppBind());
+            // Tell the client it must bind a resource to negotiate
+            var empty = new XmppFeatures([
+                new XmppBind(),
+                new SessionFeature()
+            ]);
             Enqueue(empty);
         }
         
