@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
+using Hextech.Database.Models;
 using Hextech.Xmpp;
 using Hextech.Xmpp.Elements;
 
@@ -10,7 +11,7 @@ public class ScramSha256Authenticator : XmppAuthenticator
 {
 
     private static Random _random = new Random();
-    private static int Iterations { get; } = 4096;
+    private static int Iterations => AccountManager.Iterations;
     
     private int State { get; set; } = 0;
 
@@ -19,12 +20,13 @@ public class ScramSha256Authenticator : XmppAuthenticator
     private string? _clientNonce = null;
     private string _serverNonce;
 
+    private string? _username = null;
+    
     private string? _initialMessage = null;
     private string? _firstServerMessage = null;
 
-    // TODO Per user salt?
-    private string Salt { get; set; } = "W22ZaJ0SNY7soEsUEjb6gQ==";
-    
+    private UserModel? _userModel;
+
     public ScramSha256Authenticator(XmppClient client)
     {
         _client = client;
@@ -38,6 +40,11 @@ public class ScramSha256Authenticator : XmppAuthenticator
         if (tmpDetails is not  ScramShaAuthenticationDetails details) return false;
         if (details.Random is null) return false;
         _clientNonce = details.Random;
+        _username = details.Name;
+
+        if (_username is null) return false;
+        _userModel = AccountManager.GetUser(_username);
+        if (_userModel == null) return false;
 
         _initialMessage = details.Raw.Substring(3);
         
@@ -45,7 +52,7 @@ public class ScramSha256Authenticator : XmppAuthenticator
         {
             Random = _clientNonce + _serverNonce,
             Iteration =  Iterations,
-            Salt =  Salt,
+            Salt =  _userModel.Salt,
         };
 
         _firstServerMessage = newDetails.AsString();
@@ -62,15 +69,14 @@ public class ScramSha256Authenticator : XmppAuthenticator
     {
         if (tmpDetails is not  ScramShaAuthenticationDetails scramShaDetails) return false;
 
-        var tmpPassword = "testing";
-
         var endMsg = scramShaDetails.Raw.Remove(scramShaDetails.Raw.LastIndexOf(",", StringComparison.Ordinal));
         
-        var password = ScramShaAuthenticationDetails.Normalise(tmpPassword);
-        if (password == null) return false;
-        var saltBytes = Convert.FromBase64String(Salt);
-        var saltedPassword = Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password), saltBytes, Iterations, HashAlgorithmName.SHA256, 32);
-
+        if (_username == null || _userModel == null) return false;
+        //var saltBytes = Convert.FromBase64String(Salt);
+        //var saltedPassword = Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(password), saltBytes, Iterations, HashAlgorithmName.SHA256, 32);
+        var saltedPasswordStr = _userModel.Password;
+        var saltedPassword= Convert.FromBase64String(saltedPasswordStr);
+        
         var clientKey = HMACSHA256.HashData(saltedPassword, "Client Key"u8.ToArray());
         var storedKey = SHA256.HashData(clientKey);
 

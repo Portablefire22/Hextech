@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Hextech.Config;
+using Hextech.Database;
 using Microsoft.Extensions.Logging;
 
 namespace Hextech.Xmpp;
@@ -23,14 +24,13 @@ public class XmppServer
         Logger = LoggingProvider.NewLogger<XmppServer>();
         
         Logger.LogInformation($"Starting XMPP server as '{ConfigurationManager.HostName}' on Port '{ConfigurationManager.ServerSettings.Port}'");
-        
+
+        var x = new HextechContext();
         Logger.LogInformation($"Valid SASL Methods:");
         foreach (var method in ConfigurationManager.SaslMethods)
         {
             Logger.LogInformation($"  {method}");
         }
-
-        
         _listener = new TcpListener(IPAddress.Any, ConfigurationManager.ServerSettings.Port);
     }
 

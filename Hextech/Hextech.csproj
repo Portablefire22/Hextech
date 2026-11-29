@@ -6,6 +6,7 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+        <UserSecretsId>d9e881e4-3957-4fae-9db4-31534856f53b</UserSecretsId>
     </PropertyGroup>
 
     <ItemGroup>
@@ -15,8 +16,15 @@
     </ItemGroup>
 
     <ItemGroup>
+      <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.15">
+        <PrivateAssets>all</PrivateAssets>
+        <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      </PackageReference>
+      <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
       <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
       <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.0" />
+      <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="10.0.14" />
     </ItemGroup>
 
     <ItemGroup>
@@ -26,6 +34,10 @@
       <None Update="appsettings.json">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="Database\Migrations\" />
     </ItemGroup>
 
 </Project>

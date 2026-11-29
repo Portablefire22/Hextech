@@ -5,6 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Xml;
 using Hextech.Authentication;
+using Hextech.Authentication.Events;
 using Hextech.Authentication.Methods;
 using Hextech.Xmpp.Elements;
 using Hextech.Xmpp.Elements.Binds;
@@ -12,6 +13,7 @@ using Hextech.Xmpp.Elements.Features;
 using Hextech.Xmpp.Elements.Interfaces;
 using Hextech.Xmpp.Elements.Iq;
 using Hextech.Xmpp.Elements.Iq.Error;
+using Hextech.Xmpp.Query;
 using Microsoft.Extensions.Logging;
 using ConfigManager = Hextech.Config.ConfigurationManager;
 
@@ -140,6 +142,9 @@ public class XmppClient
             case "bind":
                 OnBind(reader, id);
                 break;
+            case "query":
+                OnSetQuery(reader, id);
+                break;
             case "session":
                 OnSession(reader, id);
                 break;
@@ -150,6 +155,35 @@ public class XmppClient
         }
     }
 
+    private void OnSetQuery(XmlReader reader, string id)
+    {
+        switch (reader.NamespaceURI)
+        {
+            case "jabber:iq:register":
+                OnRegister(reader, id);
+                break;
+        }
+    }
+
+    private void OnRegister(XmlReader reader, string id)
+    {
+        var registerElement = new RegisterQuery();
+        registerElement.Read(reader);
+        Logger.LogInformation($"Registering '{registerElement.Username}'...");
+        if (registerElement.Username == null || registerElement.Password == null) return;
+        var result = AccountManager.RegisterUser(new RegisterArgs(registerElement.Username, registerElement.Password));
+
+        if (result)
+        {
+            Enqueue(new IqElement(IqType.IqResult, null, id));   
+        }
+        else
+        {
+            Enqueue(new IqElement(IqType.IqError, null, id));   
+        }
+        
+    }
+    
     private void OnSession(XmlReader reader, string id)
     {
         Enqueue( new IqElement(IqType.IqResult, null, id));
@@ -208,6 +242,9 @@ public class XmppClient
                     break;
                 case "http://jabber.org/protocol/disco#info":
                     break;*/
+                case "jabber:iq:register":
+                    Enqueue(new IqElement(IqType.IqResult, new QueryElement("jabber:iq:register", [new RegisterResponse()]), id));
+                    break;
                 case "jabber:iq:roster":
                     OnQueryRoster(reader, id, target);
                     break;
