@@ -11,13 +11,14 @@ public static class ConfigurationManager
 
     public static string HostName => ServerSettings.Name;
     public static ServerSettings ServerSettings { get; }
-
+    
     private static IConfigurationRoot ConfigurationRoot { get; }
     
     static ConfigurationManager()
     {
         ConfigurationRoot = new ConfigurationBuilder()
             .AddJsonFile("appsettings.json")
+            .AddEnvironmentVariables()
             .Build();
         
         ServerSettings = ConfigurationRoot.GetRequiredSection("Settings").Get<ServerSettings>()!;

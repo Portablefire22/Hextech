@@ -47,8 +47,7 @@ public class MessageElement : XmppElement, IWritableElement, IReadableElement
                     case "message":
                         Id = reader.GetAttribute("id");
                         To = reader.GetAttribute("to");
-                        From = reader.GetAttribute("from");
-                        From ??= Author?.Jid?.FullJID;
+                        From = Author?.Jid?.FullJID;
                         // TODO : proper error handling
                         if (Id == null || To == null || From == null) return;
                         Logger = LoggingProvider.NewLogger($"Hextech.Xmpp.Elements.MessageElement.{Id}");

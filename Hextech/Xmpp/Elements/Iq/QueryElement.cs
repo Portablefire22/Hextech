@@ -6,6 +6,7 @@ public class QueryElement : IWritableElement
 {
     public QueryElement(string ns, IWritableElement[] children)
     {
+        Ns = ns;
         Children = children;
     }
 
