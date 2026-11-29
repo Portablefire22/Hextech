@@ -31,7 +31,7 @@ public class XmppServer
         }
 
         
-        _listener = new TcpListener(IPAddress.Parse("127.0.0.1"), ConfigurationManager.ServerSettings.Port);
+        _listener = new TcpListener(IPAddress.Any, ConfigurationManager.ServerSettings.Port);
     }
 
     public void Listen()

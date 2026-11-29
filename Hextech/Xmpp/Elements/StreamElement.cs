@@ -26,7 +26,7 @@ public class StreamElement : XmppElement, IWritableElement, IReadableElement
         writer.Write(xml);    
     }
 
-    public XmppElement Read(XmlReader reader)
+    public void Read(XmlReader reader)
     {
         throw new NotImplementedException();
     }

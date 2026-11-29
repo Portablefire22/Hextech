@@ -98,6 +98,9 @@ public class XmppClient
                         break;
                 }
                 break;
+            case "message":
+                OnMessageElement(reader);
+                break;
             case "auth":
                 OnAuthElement(reader);
                 break;
@@ -110,9 +113,21 @@ public class XmppClient
                 break;
             default:
                 Logger.LogError($"Invalid XML Node '{reader.Name}'");
+                #if !DEBUG
                 Disconnect();
+                #endif
                 break;
         }
+    }
+
+    private void OnMessageElement(XmlReader reader)
+    {
+        var msg = new MessageElement(this);
+        msg.Read(reader);
+        Logger.LogDebug($"From: {msg.From}, To: {msg.To}, Body: {msg.Body}");
+        if (msg.To == null) return;
+        var recipient = SessionManager.GetClient(msg.To);
+        recipient?.Enqueue(msg);
     }
 
     private void OnIqSet(XmlReader reader)
@@ -252,6 +267,7 @@ public class XmppClient
                 Logger.LogInformation($"Successfully Authenticated as {Jid.FullJID}");
                 Enqueue(response);
                 XmlReader = XmlReader.Create(_stream);
+                SessionManager.AddSession(this);
                 break;
             }
             case AuthenticationState.Failed:

@@ -4,5 +4,5 @@ namespace Hextech.Xmpp.Elements.Interfaces;
 
 public interface IReadableElement
 {
-    public XmppElement Read(XmlReader reader);
+    public void Read(XmlReader reader);
 }
